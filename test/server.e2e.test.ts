@@ -198,6 +198,135 @@ describe('Fotone CLI', () => {
       expect(unacceptable.status).toEqual(406);
     });
 
+    it('reads archive offsets from the selected representation', async ({ onTestFinished }) => {
+      const archive = Buffer.from('0123456789abcdef');
+      const br = brotliCompressSync(archive);
+
+      const test = await fixture({
+        onTestFinished,
+        files: { 'models.bin': archive, 'models.bin.br': br, 'empty.bin': '' },
+        values: { cors: true, maxage: '600' },
+      });
+
+      const path = '/models.bin';
+      const browser = { 'accept-encoding': 'gzip, br' };
+      const first = await test.send(path, { headers: { ...browser, range: 'bytes=0-7' } });
+      expect(first).toMatchObject({
+        status: 206,
+        headers: {
+          'content-range': 'bytes 0-7/16',
+          'content-length': '8',
+          'accept-ranges': 'bytes',
+          'access-control-allow-origin': '*',
+          'cache-control': 'public, max-age=600',
+          vary: 'Accept-Encoding',
+        },
+        body: archive.subarray(0, 8),
+      });
+
+      expect(first.headers['content-encoding']).toBeUndefined();
+
+      const full = await test.send(path);
+      expect(full.headers['accept-ranges']).toEqual('bytes');
+
+      for (const [range, start, end] of [
+        ['bytes=3-5', 3, 5],
+        ['bytes=8-', 8, 15],
+        ['bytes=-4', 12, 15],
+        ['bytes=12-99', 12, 15],
+        ['bytes=-99999999999999999999999', 0, 15],
+      ] as const) {
+        const part = await test.send(path, { headers: { range } });
+        expect(part).toMatchObject({
+          status: 206,
+          headers: { 'content-range': `bytes ${start}-${end}/16`, 'content-length': String(end - start + 1) },
+          body: archive.subarray(start, end + 1),
+        });
+      }
+
+      for (const [file, range, size] of [
+        [path, 'bytes=16-', 16],
+        [path, 'bytes=-0', 16],
+        ['/empty.bin', 'bytes=0-', 0],
+      ] as const) {
+        const result = await test.send(file, { headers: { range } });
+        expect(result).toMatchObject({
+          status: 416,
+          headers: { 'content-range': `bytes */${size}`, 'content-length': '0' },
+          body: Buffer.alloc(0),
+        });
+      }
+
+      for (const range of ['items=0-1', 'bytes=1-2,4-5', 'bytes=-', 'bytes=5-1', 'bytes=1-x']) {
+        const result = await test.send(path, { headers: { ...browser, range } });
+        expect(result).toMatchObject({ status: 200, headers: { 'content-encoding': 'br' }, body: br });
+        expect(result.headers['content-range']).toBeUndefined();
+      }
+
+      const encoded = await test.send(path, { headers: { 'accept-encoding': 'br, identity;q=0', range: 'bytes=1-3' } });
+      expect(encoded).toMatchObject({
+        status: 206,
+        headers: { 'content-encoding': 'br', 'content-range': `bytes 1-3/${br.length}`, 'content-length': '3' },
+        body: br.subarray(1, 4),
+      });
+
+      const head = await test.send(path, { method: 'HEAD', headers: { ...browser, range: 'bytes=2-3' } });
+      expect(head).toMatchObject({
+        status: 200,
+        headers: { 'content-length': String(br.length), 'content-encoding': 'br' },
+        body: Buffer.alloc(0),
+      });
+
+      expect(head.headers['content-range']).toBeUndefined();
+
+      const fresh = await test.send(path, {
+        headers: { ...browser, range: 'bytes=99-', 'if-none-match': String(full.headers.etag) },
+      });
+
+      expect(fresh).toMatchObject({ status: 304, body: Buffer.alloc(0) });
+      expect(fresh.headers['content-range']).toBeUndefined();
+
+      for (const validator of [
+        String(full.headers.etag),
+        String(full.headers.etag).slice(2),
+        'invalid',
+        'Sun, 06 Nov 1994 08:49:37 GMT',
+        'Thu, 01 Jan 2099 00:00:00 GMT',
+      ]) {
+        const result = await test.send(path, { headers: { range: 'bytes=99-', 'if-range': validator } });
+        expect(result).toMatchObject({ status: 200, body: archive });
+      }
+
+      const dated = await test.send(path, {
+        headers: { range: 'bytes=3-5', 'if-range': String(full.headers['last-modified']) },
+      });
+
+      expect(dated).toMatchObject({ status: 206, body: archive.subarray(3, 6) });
+    });
+
+    it('seeks to a model in a streamed archive with a matching strong validator', async ({ onTestFinished }) => {
+      const archive = Buffer.alloc(2 * 1024 * 1024);
+      const start = archive.length - 100;
+
+      archive.write('model', start);
+
+      const test = await fixture({
+        onTestFinished,
+        files: { 'large.bin': archive },
+        values: { header: 'ETag: "release"' },
+      });
+
+      const result = await test.send('/large.bin', {
+        headers: { range: `bytes=${start}-${start + 4}`, 'if-range': '"release"' },
+      });
+
+      expect(result).toMatchObject({
+        status: 206,
+        headers: { 'content-length': '5', 'content-range': `bytes ${start}-${start + 4}/${archive.length}` },
+        body: Buffer.from('model'),
+      });
+    });
+
     it('blocks hidden files, symlinks, and invalid paths', async ({ onTestFinished }) => {
       const test = await fixture({ onTestFinished, files: { '.private': 'private', 'public.txt': 'public' } });
 

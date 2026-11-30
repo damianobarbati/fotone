@@ -12,7 +12,7 @@
   "dependencies": {
     "@fontsource-variable/science-gothic": "^5.3.0",
     "clsx-tw": "^1.0.9",
-    "nano-ux": "^0.0.31",
+    "nano-ux": "^0.0.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
@@ -21,7 +21,7 @@
   "devDependencies": {
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "nano-ssg": "0.0.8",
+    "nano-ssg": "0.0.11",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
   }

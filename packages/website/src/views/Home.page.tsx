@@ -9,29 +9,20 @@ import { IArrowUpRight, IGitHub, ILinkedIn } from '../icons.tsx';
 import report from '../public/report-combined.json' with { type: 'json' };
 
 export const route = {
-  metadata: {
-    title: 'Fotone | Fastest static web server in the world',
-    description:
-      'Serve static sites and applications with Fotone, a small production web server with SPA routing and precompressed assets.',
-    canonical: './',
-    llms: {
-      links: [
-        { group: 'Documentation', title: 'Quick Start', anchor: 'quick-start', description: 'Run Fotone locally.' },
-        {
-          group: 'Documentation',
-          title: 'CLI Reference',
-          anchor: 'cli-reference',
-          description: 'Command line options.',
-        },
-        {
-          group: 'Documentation',
-          title: 'Config Reference',
-          anchor: 'config-reference',
-          description: 'Configuration file options.',
-        },
-      ],
+  title: 'Fotone | Fastest static web server in the world',
+  description:
+    'Serve static sites and applications with Fotone, a small production web server with SPA routing and precompressed assets.',
+  canonical: './',
+  llms_links: [
+    { group: 'Documentation', title: 'Quick Start', anchor: 'quick-start', description: 'Run Fotone locally.' },
+    { group: 'Documentation', title: 'CLI Reference', anchor: 'cli-reference', description: 'Command line options.' },
+    {
+      group: 'Documentation',
+      title: 'Config Reference',
+      anchor: 'config-reference',
+      description: 'Configuration file options.',
     },
-  },
+  ],
 } satisfies PageRoute;
 
 const logo = `${import.meta.env.BASE_URL}logo-on-dark.svg`;

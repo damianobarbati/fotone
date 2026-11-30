@@ -10,7 +10,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Seek, SeekFrom},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -342,6 +342,29 @@ impl Files {
 
         tokio::task::spawn_blocking(move || asset.open().map(|file| file.map(Content::Stream)))
             .await?
+    }
+
+    pub async fn range_content(
+        &self,
+        asset: Asset,
+        start: u64,
+        length: u64,
+    ) -> io::Result<Option<Content>> {
+        if asset.size() <= FILE_LIMIT
+            && let Some(bytes) = self.cache.lock().expect("body cache").bodies.get(&asset.id)
+        {
+            return Ok(Some(Content::Buffered(
+                bytes.slice(start as usize..(start + length) as usize),
+            )));
+        }
+        tokio::task::spawn_blocking(move || {
+            let Some(mut file) = asset.open()? else {
+                return Ok(None);
+            };
+            file.seek(SeekFrom::Start(start))?;
+            Ok(Some(Content::Stream(file)))
+        })
+        .await?
     }
 
     fn cached(self: &Arc<Self>, asset: Asset) -> CacheLookup {

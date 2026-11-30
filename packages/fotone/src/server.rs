@@ -1,6 +1,6 @@
 use crate::{
     config::{Config, Headers},
-    files::{Asset, Content, Files, Lookup, get_encodings, mime_type},
+    files::{Asset, Content, Encoding, Files, Lookup, get_encodings, mime_type},
     routing::{decode_path, encode_path, public_path, redirect_target, select_language_path},
 };
 use bytes::Bytes;
@@ -445,9 +445,21 @@ impl<'a> Reply<'a> {
             .headers()
             .get(header::ACCEPT_ENCODING)
             .and_then(|value| value.to_str().ok());
-        let variants = get_encodings(encoding);
+        let mut variants = get_encodings(encoding);
+        let range = if self.request.method() == Method::GET {
+            ByteRange::parse(self.request.headers())
+        } else {
+            None
+        };
 
         if let Some(relative) = relative.filter(|value| public_path(value)) {
+            if range.is_some()
+                && let Some(index) = variants
+                    .iter()
+                    .position(|&(encoding, rank)| encoding == Encoding::Identity && rank > 0)
+            {
+                variants[..=index].rotate_right(1);
+            }
             let rewrite = config.rewrites.iter().find_map(|rule| rule.apply(path));
 
             if config.clean_urls
@@ -511,7 +523,7 @@ impl<'a> Reply<'a> {
                     ));
                 }
                 Lookup::Found(asset) => {
-                    if let Some(response) = self.asset(asset, StatusCode::OK).await? {
+                    if let Some(response) = self.asset(asset, StatusCode::OK, range).await? {
                         return Ok(response);
                     }
                 }
@@ -519,8 +531,8 @@ impl<'a> Reply<'a> {
             }
         }
 
-        if let Lookup::Found(asset) = files.lookup("/404.html", variants).await?
-            && let Some(response) = self.asset(asset, StatusCode::NOT_FOUND).await?
+        if let Lookup::Found(asset) = files.lookup("/404.html", get_encodings(encoding)).await?
+            && let Some(response) = self.asset(asset, StatusCode::NOT_FOUND, None).await?
         {
             return Ok(response);
         }
@@ -531,9 +543,11 @@ impl<'a> Reply<'a> {
     async fn asset(
         &self,
         asset: Asset,
-        status: StatusCode,
+        mut status: StatusCode,
+        range: Option<ByteRange>,
     ) -> io::Result<Option<Response<ResponseBody>>> {
-        let mut headers = HeaderMap::new();
+        let mut headers = HeaderMap::with_capacity(9);
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
         headers.insert(
             header::CACHE_CONTROL,
             self.state.config.cache_control.clone(),
@@ -558,7 +572,36 @@ impl<'a> Reply<'a> {
         }
 
         let size = asset.size();
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
+        let selection = if let Some(range) =
+            range.filter(|_| if_range_matches(self.request.headers(), &headers))
+        {
+            let Some((start, end)) = range.resolve(size) else {
+                headers.insert(
+                    header::CONTENT_RANGE,
+                    format!("bytes */{size}")
+                        .parse()
+                        .expect("numeric Content-Range"),
+                );
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("0"));
+                return Ok(Some(self.response(
+                    StatusCode::RANGE_NOT_SATISFIABLE,
+                    headers,
+                    ResponseBody::full(Bytes::new()),
+                )));
+            };
+            headers.insert(
+                header::CONTENT_RANGE,
+                format!("bytes {start}-{end}/{size}")
+                    .parse()
+                    .expect("numeric Content-Range"),
+            );
+            status = StatusCode::PARTIAL_CONTENT;
+            Some((start, end - start + 1))
+        } else {
+            None
+        };
+        let length = selection.map_or(size, |(_, length)| length);
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
 
         if asset.encoding.name() != "identity" {
             headers.insert(
@@ -570,15 +613,90 @@ impl<'a> Reply<'a> {
         let mut body = ResponseBody::full(Bytes::new());
 
         if self.request.method() != Method::HEAD {
-            match self.state.files.content(asset).await? {
+            let content = match selection {
+                Some((start, length)) => {
+                    self.state.files.range_content(asset, start, length).await?
+                }
+                None => self.state.files.content(asset).await?,
+            };
+            match content {
                 Some(Content::Buffered(bytes)) => body = ResponseBody::full(bytes),
-                Some(Content::Stream(file)) => body = ResponseBody::stream(file, size),
+                Some(Content::Stream(file)) => body = ResponseBody::stream(file, length),
                 None => return Ok(None),
             }
         }
 
         Ok(Some(self.response(status, headers, body)))
     }
+}
+
+enum ByteRange {
+    From(u64, u64),
+    Suffix(u64),
+}
+
+impl ByteRange {
+    fn parse(headers: &HeaderMap) -> Option<Self> {
+        let mut fields = headers.get_all(header::RANGE).iter();
+        let (unit, value) = fields.next()?.to_str().ok()?.split_once('=')?;
+        if fields.next().is_some() || !unit.eq_ignore_ascii_case("bytes") {
+            return None;
+        }
+        let (first, last) = value.split_once('-')?;
+        if !first
+            .bytes()
+            .chain(last.bytes())
+            .all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let number = |digits: &str| {
+            digits.trim_start_matches('0').bytes().fold(0u64, |n, b| {
+                n.saturating_mul(10).saturating_add(u64::from(b - b'0'))
+            })
+        };
+        if first.is_empty() {
+            return (!last.is_empty()).then(|| Self::Suffix(number(last)));
+        }
+        if last.is_empty() {
+            return Some(Self::From(number(first), u64::MAX));
+        }
+        let first = first.trim_start_matches('0');
+        let last = last.trim_start_matches('0');
+        ((first.len(), first) <= (last.len(), last))
+            .then(|| Self::From(number(first), number(last)))
+    }
+
+    fn resolve(self, size: u64) -> Option<(u64, u64)> {
+        let last = size.checked_sub(1)?;
+        match self {
+            Self::From(start, end) if start < size => Some((start, end.min(last))),
+            Self::Suffix(length) if length > 0 => Some((size.saturating_sub(length), last)),
+            _ => None,
+        }
+    }
+}
+
+fn if_range_matches(request: &HeaderMap, response: &HeaderMap) -> bool {
+    let mut fields = request.get_all(header::IF_RANGE).iter();
+    let Some(value) = fields.next() else {
+        return true;
+    };
+    if fields.next().is_some() {
+        return false;
+    }
+    if value.as_bytes().starts_with(b"\"") {
+        return response.get(header::ETAG) == Some(value)
+            && value.as_bytes().ends_with(b"\"")
+            && value.as_bytes().len() >= 2
+            && value.as_bytes()[1..value.as_bytes().len() - 1]
+                .iter()
+                .all(|&b| b == 0x21 || (0x23..=0x7e).contains(&b) || b >= 0x80);
+    }
+    let date = |value: &HeaderValue| httpdate::parse_http_date(value.to_str().ok()?).ok();
+    date(value)
+        .zip(response.get(header::LAST_MODIFIED).and_then(date))
+        .is_some_and(|(validator, modified)| validator == modified)
 }
 
 fn extend_vary(headers: &mut HeaderMap, name: &'static str) {
