@@ -5,8 +5,8 @@ import { BenchmarkChart } from '../components/BenchmarkChart.tsx';
 import { CLIReference } from '../components/CLIReference.tsx';
 import { ConfigReference } from '../components/ConfigReference.tsx';
 import { ContactButton } from '../components/ContactButton.tsx';
+import report from '../data/report-combined.json' with { type: 'json' };
 import { IArrowUpRight, IGitHub, ILinkedIn } from '../icons.tsx';
-import report from '../public/report-combined.json' with { type: 'json' };
 
 export const route = {
   title: 'Fotone | Fastest static web server in the world',
