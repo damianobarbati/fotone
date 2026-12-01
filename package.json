@@ -10,7 +10,7 @@
   },
   "type": "module",
   "description": "The fastest one-command static web server in the world.",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=26.7",
     "pnpm": ">=12.18"

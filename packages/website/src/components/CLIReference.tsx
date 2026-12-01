@@ -1,4 +1,5 @@
 import cx from 'clsx-tw';
+import { FadeIn } from 'nano-ux';
 import { ReferenceTable } from './ReferenceTable.tsx';
 
 const options: [string, string, string][] = [
@@ -34,7 +35,7 @@ type CLIReferenceProps = { className?: string };
 
 export const CLIReference = ({ className }: CLIReferenceProps) => {
   const result = (
-    <section id="cli-reference" className={cx('doc-section', className)} aria-labelledby="cli-reference-title">
+    <FadeIn id="cli-reference" className={cx('doc-section', className)} aria-labelledby="cli-reference-title">
       <div>
         <h2 id="cli-reference-title">CLI Reference</h2>
         <code>{'npx fotone <root> [options]'}</code>
@@ -48,7 +49,7 @@ export const CLIReference = ({ className }: CLIReferenceProps) => {
         columns={[{ label: 'Options' }, { label: 'Default', nowrap: true }, { label: 'Description' }]}
         rows={options}
       />
-    </section>
+    </FadeIn>
   );
 
   return result;

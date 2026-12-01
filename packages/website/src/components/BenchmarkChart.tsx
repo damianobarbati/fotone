@@ -133,7 +133,7 @@ export const BenchmarkChart = ({ className }: BenchmarkChartProps) => {
 
   const result = (
     <figure
-      className={cx('card card-tint tint-mint glow m-0 min-w-0 p-5 max-phone:p-[0.85rem]', className)}
+      className={cx('card card-tint tint-mint glow card-elevated m-0 min-w-0 p-5 max-phone:p-[0.85rem]', className)}
       aria-labelledby={titleId}
     >
       <figcaption className="grid gap-3 pb-[1.1rem]">

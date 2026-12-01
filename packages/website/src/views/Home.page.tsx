@@ -1,6 +1,6 @@
 import type { PageRoute } from 'virtual:ssg/router';
 import cx from 'clsx-tw';
-import { Button, Code, Metric, Mockup, Nav } from 'nano-ux';
+import { Button, Code, FadeIn, Metric, Mockup, Nav } from 'nano-ux';
 import { BenchmarkChart } from '../components/BenchmarkChart.tsx';
 import { CLIReference } from '../components/CLIReference.tsx';
 import { ConfigReference } from '../components/ConfigReference.tsx';
@@ -25,7 +25,6 @@ export const route = {
   ],
 } satisfies PageRoute;
 
-const logo = `${import.meta.env.BASE_URL}logo-on-dark.svg`;
 const repository = 'https://github.com/damianobarbati/fotone';
 const quickStart = 'npx fotone ./dist --port 8080';
 
@@ -86,7 +85,10 @@ export const Page = ({ className }: PageProps) => {
           href="./"
           aria-label="Fotone home"
         >
-          <span className="size-8 shrink-0 bg-current mask-[url(/logo-on-dark.svg)] mask-contain" aria-hidden="true" />
+          <span
+            className="size-8 shrink-0 bg-current mask-[url(/logo-on-dark.svg)] mask-contain glow"
+            aria-hidden="true"
+          />
           <span className="block text-glow-brand text-box-trim">Fotone</span>
         </a>
         <Nav
@@ -131,7 +133,10 @@ export const Page = ({ className }: PageProps) => {
               className="m-0 text-[clamp(2.6rem,5.65vw,5.15rem)] font-[750] leading-[0.99] tracking-[-0.06em]"
             >
               <span className="flex items-center gap-[0.18em] font-brand text-seafoam">
-                <img className="size-[0.9em] shrink-0" src={logo} alt="" width={80} height={80} />
+                <span
+                  className="size-[0.9em] shrink-0 bg-current mask-[url(/logo-on-dark.svg)] mask-contain glow"
+                  aria-hidden="true"
+                />
                 <span className="text-glow-brand">Fotone</span>
               </span>{' '}
               <span className="mt-[0.45rem] block text-[clamp(2rem,4vw,3.65rem)] leading-[1.08] tracking-[-0.02em] text-balance">
@@ -150,7 +155,12 @@ export const Page = ({ className }: PageProps) => {
           </div>
 
           <div className="grid min-w-0 gap-6">
-            <Mockup className="card-tint tint-mint glow" variant="terminal" role="group" aria-label="Terminal">
+            <Mockup
+              className="card-tint tint-mint glow card-elevated"
+              variant="terminal"
+              role="group"
+              aria-label="Terminal"
+            >
               <code className="block whitespace-pre">{quickStart}</code>
               <div className="mt-2 flex items-center gap-2 text-xs wrap-anywhere">Listening on http://0.0.0.0:8080</div>
             </Mockup>
@@ -158,30 +168,30 @@ export const Page = ({ className }: PageProps) => {
           </div>
         </section>
 
-        <section className="grid grid-cols-3 gap-4 pb-14 max-phone:grid-cols-1" aria-label="Fotone metrics">
+        <FadeIn className="grid grid-cols-3 gap-4 pb-14 max-phone:grid-cols-1" aria-label="Fotone metrics">
           <Metric
-            className="card-outline glow [&>p]:text-fg"
+            className="card-outline glow card-elevated [&>p]:text-fg"
             label="Linux ARM64 Docker example"
             value={12.47}
             decimals={2}
             suffix=" MB"
           />
           <Metric
-            className="card-outline glow [&>p]:text-fg"
+            className="card-outline glow card-elevated [&>p]:text-fg"
             label="Peak req/s vs Express"
             value={maxThroughputRatio}
             decimals={1}
             suffix="×"
           />
           <Metric
-            className="card-outline glow [&>p]:text-fg"
+            className="card-outline glow card-elevated [&>p]:text-fg"
             label="Less peak RAM than Express (4 KiB)"
             value={peakRamReduction}
             suffix="%"
           />
-        </section>
+        </FadeIn>
 
-        <section id="why-fotone" className="doc-section doc-section-split" aria-labelledby="why-title">
+        <FadeIn id="why-fotone" className="doc-section doc-section-split" aria-labelledby="why-title">
           <h2 id="why-title">
             Why <span className="font-brand">Fotone</span>
           </h2>
@@ -200,56 +210,56 @@ export const Page = ({ className }: PageProps) => {
               variables to the browser at runtime, so you can use the same image in both.
             </p>
           </div>
-        </section>
+        </FadeIn>
 
-        <section id="features" className="doc-section" aria-labelledby="features-title">
+        <FadeIn id="features" className="doc-section" aria-labelledby="features-title">
           <h2 id="features-title">Features</h2>
           <div className="feature-grid grid grid-cols-3 gap-4 wrap-anywhere max-tablet:grid-cols-2 max-phone:grid-cols-1">
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Serve a directory with one command</h3>
               <p>
                 Run <code>{quickStart}</code>. File changes take effect without a restart.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Support single-page web applications</h3>
               <p>
                 Serve <code>index.html</code> or a custom fallback for deep links. Exclude paths from the fallback as
                 needed.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Serve precompressed assets</h3>
               <p>
                 Select Brotli or gzip files from your build based on the client’s <code>Accept-Encoding</code> header.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Control browser caching</h3>
               <p>
                 Use <code>ETag</code> and <code>Last-Modified</code> to return <code>304 Not Modified</code> for
                 unchanged assets. Set <code>max-age</code> and <code>immutable</code>.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Configure rewrites and redirects</h3>
               <p>
                 Set clean HTML URLs, a URL base path, and a custom <code>404.html</code>. Apply response headers
                 globally or by path, with shortcuts for CORS and cross-origin isolation.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Run behind an HTTPS reverse proxy</h3>
               <p>
                 Serve HTTP/1.1 and cleartext HTTP/2 (<code>h2c</code>) on the same port. Log client IPs through
                 configured trusted proxies.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Protect with Basic Auth</h3>
               <p>Use a username and password or an Apache bcrypt record. Include or exclude paths by pattern.</p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>
                 Expose selected <code>.env</code> values at runtime
               </h3>
@@ -257,19 +267,24 @@ export const Page = ({ className }: PageProps) => {
                 Serve selected variables to the browser as JSON at <code>/env</code>, such as a public API URL.
               </p>
             </div>
-            <div className="card-outline card-tint glow">
+            <div className="card-outline card-tint glow card-elevated">
               <h3>Cache small files and stream larger ones</h3>
               <p>Keep small files in a bounded memory cache and stream larger files from disk.</p>
             </div>
           </div>
-        </section>
+        </FadeIn>
 
-        <section id="quick-start" className="doc-section doc-section-split">
+        <FadeIn id="quick-start" className="doc-section doc-section-split">
           <div>
             <h2>Quick start</h2>
             <p>Use Node.js 24 or later. Pass your build directory and add flags for the behavior your site needs.</p>
           </div>
-          <Mockup className="card-tint tint-mint glow self-start" variant="terminal" role="group" aria-label="Terminal">
+          <Mockup
+            className="card-tint tint-mint glow card-elevated self-start"
+            variant="terminal"
+            role="group"
+            aria-label="Terminal"
+          >
             <Code
               className="grid min-h-14 content-center bg-transparent [&>pre]:bg-transparent [&>pre]:p-0 [&>pre]:whitespace-pre-wrap"
               language="bash"
@@ -291,7 +306,7 @@ export const Page = ({ className }: PageProps) => {
             </figure>
             <Code language="bash" text={dockerCommands} copyable />
           </div>
-        </section>
+        </FadeIn>
 
         <CLIReference />
         <ConfigReference />
@@ -299,7 +314,10 @@ export const Page = ({ className }: PageProps) => {
 
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-divider py-6 text-sm">
         <div className="font-brand flex items-center gap-2 font-semibold">
-          <img className="shrink-0" src={logo} alt="" width={32} height={32} />
+          <span
+            className="size-8 shrink-0 bg-current text-seafoam mask-[url(/logo-on-dark.svg)] mask-contain glow"
+            aria-hidden="true"
+          />
           <span>Fotone</span>
         </div>
         <p className="m-0">

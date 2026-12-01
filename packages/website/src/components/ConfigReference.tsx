@@ -1,5 +1,5 @@
 import cx from 'clsx-tw';
-import { Code } from 'nano-ux';
+import { Code, FadeIn } from 'nano-ux';
 import { ReferenceTable } from './ReferenceTable.tsx';
 
 const example = {
@@ -79,7 +79,7 @@ type ConfigReferenceProps = { className?: string };
 
 export const ConfigReference = ({ className }: ConfigReferenceProps) => {
   const result = (
-    <section id="config-reference" className={cx('doc-section', className)} aria-labelledby="configuration">
+    <FadeIn id="config-reference" className={cx('doc-section', className)} aria-labelledby="configuration">
       <div>
         <h2 id="configuration">Config Reference</h2>
         <p>
@@ -104,7 +104,7 @@ export const ConfigReference = ({ className }: ConfigReferenceProps) => {
         </p>
       </div>
       <Code language="json" copyable text={JSON.stringify(example, null, 2)} />
-    </section>
+    </FadeIn>
   );
 
   return result;
