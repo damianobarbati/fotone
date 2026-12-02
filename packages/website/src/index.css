@@ -22,6 +22,16 @@
 :root {
   color-scheme: dark;
   --color-brand: var(--color-seafoam);
+  --site-gutter: 2rem;
+  --site-max-width: calc(1160px + 2 * var(--site-gutter));
+
+  @variant max-tablet {
+    --site-gutter: 1.25rem;
+  }
+
+  @variant max-phone {
+    --site-gutter: 1rem;
+  }
 }
 
 @layer base {

@@ -73,12 +73,7 @@ type PageProps = { className?: string };
 
 export const Page = ({ className }: PageProps) => {
   const result = (
-    <div
-      className={cx(
-        'mx-auto w-[calc(100%-4rem)] max-w-[1160px] max-tablet:w-[calc(100%-2.5rem)] max-phone:w-[calc(100%-2rem)]',
-        className,
-      )}
-    >
+    <div className={cx('site-container', className)}>
       <header className="flex min-h-19 flex-wrap items-center gap-x-8 gap-y-4 border-b border-divider max-lg:sticky max-lg:top-0 max-lg:z-50 max-lg:min-h-14 max-lg:flex-nowrap max-lg:gap-x-2 max-lg:bg-bg max-lg:[&>button:first-of-type]:w-11">
         <a
           className="flex items-center gap-2 font-brand text-[1.875rem] leading-none font-bold text-seafoam max-lg:order-1"
