@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 bcrypt = "0.19"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -22,7 +22,7 @@ regex = "1"
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = "0.10"
+sha2 = "0.11"
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }

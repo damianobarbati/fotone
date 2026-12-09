@@ -10,7 +10,7 @@
   },
   "type": "module",
   "description": "The fastest one-command static web server in the world.",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": ">=26.7",
     "pnpm": ">=12.18"
@@ -27,15 +27,15 @@
     "benchmark": "vitest bench --config test/vitest.config.ts --run"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@fastify/static": "^11.0.0",
     "@hono/node-server": "^2.1.11",
     "@types/node": "^26.6.11",
     "autocannon": "9.0.0",
     "express": "^5.3.0",
     "fastify": "^5.12.8",
-    "hono": "^4.13.23",
-    "oxlint": "^1.96.0",
+    "hono": "^5.0.0",
+    "oxlint": "^1.97.0",
     "oxlint-better": "1.0.8",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

@@ -79,31 +79,3 @@ Website at `http://localhost:3001` with:
 ```sh
 pnpm -F website dev
 ```
-
-## Release
-
-Run from the repository root on Apple Silicon with Rust and Docker installed.
-
-```sh
-node pack.ts --sync-version
-pnpm build
-
-mkdir -p packages/fotone/target/x86_64-unknown-linux-musl
-
-docker run --rm --platform linux/amd64 \
-  --mount "type=bind,source=$PWD/packages/fotone,target=/src,readonly" \
-  --mount "type=bind,source=$PWD/packages/fotone/target/x86_64-unknown-linux-musl,target=/out" \
-  --workdir /src rust:1.100.0-alpine3.24 \
-  cargo build --locked --release --target-dir /out
-
-mkdir -p packages/fotone/target/aarch64-unknown-linux-musl
-
-docker run --rm --platform linux/arm64 \
-  --mount "type=bind,source=$PWD/packages/fotone,target=/src,readonly" \
-  --mount "type=bind,source=$PWD/packages/fotone/target/aarch64-unknown-linux-musl,target=/out" \
-  --workdir /src rust:1.100.0-alpine3.24 \
-  cargo build --locked --release --target-dir /out
-
-pnpm pack --dry-run
-pnpm publish --access=public
-```

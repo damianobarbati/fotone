@@ -7,3 +7,4 @@ dist/
 /.publish/
 /.report/*
 /packages/fotone/target/
+/RELEASE.md
