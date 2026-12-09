@@ -3,8 +3,8 @@ import { FadeIn } from 'nano-ux';
 import { ReferenceTable } from './ReferenceTable.tsx';
 
 const options: [string, string, string][] = [
-  ['--host <host>', '0.0.0.0', 'Bind address. Uses HOST when this option is omitted.'],
-  ['--port <port>', '0', 'Bind TCP port. Uses PORT when this option is omitted. Port 0 lets the OS choose.'],
+  ['--host <host>', '0.0.0.0', 'Bind address. Uses config host, then HOST, when omitted.'],
+  ['--port <port>', '0', 'Bind TCP port. Uses config port, then PORT, when omitted. Port 0 lets the OS choose.'],
   ['--spa[=<file>]', 'off', 'Enable SPA fallback. Bare --spa uses index.html.'],
   [
     '--langs <tags>',
@@ -26,7 +26,11 @@ const options: [string, string, string][] = [
   ['-t, --timeout <seconds>', '30', 'Set the idle timeout in seconds. Use 0 to disable it.'],
   ['--env-json <names>', 'none', 'Expose a comma-separated list of environment variables as JSON at /env.'],
   ['-q, --quiet', 'off', 'Suppress output and logs.'],
-  ['-c, --config <file>', 'none', 'Load a JSON configuration file.'],
+  [
+    '-c, --config <file>',
+    './fotone.json',
+    'Select a JSON config file. The default file is optional; an explicit file must exist.',
+  ],
   ['-h, --help', 'off', 'Show help and exit.'],
   ['-v, --version', 'off', 'Show the version and exit.'],
 ];
@@ -38,10 +42,11 @@ export const CLIReference = ({ className }: CLIReferenceProps) => {
     <FadeIn id="cli-reference" className={cx('doc-section', className)} aria-labelledby="cli-reference-title">
       <div>
         <h2 id="cli-reference-title">CLI Reference</h2>
-        <code>{'npx fotone <root> [options]'}</code>
+        <code>{'npx fotone [root] [options]'}</code>
         <p>
-          Fotone serves <code>index.html</code> at directory URLs when that file exists. Use <code>--spa</code> to serve
-          a fallback page for unmatched routes.
+          Pass a root directory or set <code>dist</code> in the config. CLI options override config values. Fotone
+          serves <code>index.html</code> at directory URLs when that file exists. Use <code>--spa</code> to serve a
+          fallback page for unmatched routes.
         </p>
       </div>
       <ReferenceTable

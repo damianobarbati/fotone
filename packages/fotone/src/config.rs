@@ -20,6 +20,58 @@ struct OptionSpec {
     description: &'static str,
 }
 
+impl OptionSpec {
+    fn config_key(&self) -> String {
+        let mut parts = self.name.split('-');
+        let mut key = parts.next().unwrap_or_default().to_owned();
+
+        for part in parts {
+            let mut letters = part.chars();
+            key.extend(letters.next().map(|letter| letter.to_ascii_uppercase()));
+            key.extend(letters);
+        }
+
+        key
+    }
+
+    fn config_values(&self, value: serde_json::Value) -> Result<Vec<String>, String> {
+        let invalid = |expected: &str| format!("{} requires {expected}.", self.config_key());
+        let values = match self.name {
+            "spa" => match value {
+                serde_json::Value::Bool(true) => vec!["index.html".into()],
+                serde_json::Value::Bool(false) => Vec::new(),
+                serde_json::Value::String(file) => vec![file],
+                _ => return Err(invalid("a boolean or a file path string")),
+            },
+            "header" | "rewrite" | "redirect" | "auth-include" | "auth-exclude" => {
+                serde_json::from_value::<Vec<String>>(value)
+                    .map_err(|_| invalid("an array of strings"))?
+            }
+            "port" | "timeout" | "maxage" => {
+                let number = serde_json::from_value::<u64>(value)
+                    .map_err(|_| invalid("a nonnegative integer"))?;
+                vec![number.to_string()]
+            }
+            _ if self.value.is_empty() => {
+                let enabled =
+                    serde_json::from_value::<bool>(value).map_err(|_| invalid("a boolean"))?;
+                if enabled {
+                    vec![String::new()]
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => {
+                let text =
+                    serde_json::from_value::<String>(value).map_err(|_| invalid("a string"))?;
+                vec![text]
+            }
+        };
+
+        Ok(values)
+    }
+}
+
 const OPTIONS: &[OptionSpec] = &[
     OptionSpec {
         name: "host",
@@ -158,8 +210,8 @@ const OPTIONS: &[OptionSpec] = &[
         name: "config",
         alias: Some('c'),
         value: "<file>",
-        default: "none",
-        description: "Load a JSON configuration file",
+        default: "./fotone.json",
+        description: "Load a JSON configuration file (default file is optional)",
     },
     OptionSpec {
         name: "help",
@@ -184,6 +236,52 @@ pub struct Options {
 }
 
 impl Options {
+    pub fn load_config(&mut self) -> Result<JsonConfig, String> {
+        if self.flag("help") || self.flag("version") {
+            return Ok(JsonConfig::default());
+        }
+
+        let path = self.get("config").unwrap_or("./fotone.json");
+        let content = match fs::read(path) {
+            Ok(content) => content,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && self.get("config").is_none() =>
+            {
+                return Ok(JsonConfig::default());
+            }
+            Err(error) => return Err(format!("Cannot read configuration {path}: {error}")),
+        };
+
+        self.merge_config(&content)
+            .map_err(|error| format!("Invalid JSON configuration: {error}"))
+    }
+
+    fn merge_config(&mut self, content: &[u8]) -> Result<JsonConfig, String> {
+        let mut fields: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(content).map_err(|error| error.to_string())?;
+
+        if let Some(value) = fields.remove("dist") {
+            let root = serde_json::from_value::<String>(value)
+                .map_err(|_| "dist requires a directory path string.")?;
+
+            if self.roots.is_empty() {
+                self.roots.push(root.into());
+            }
+        }
+
+        for option in OPTIONS.iter().filter(|option| option.name != "config") {
+            if let Some(value) = fields.remove(&option.config_key()) {
+                let values = option.config_values(value)?;
+
+                if !values.is_empty() {
+                    self.values.entry(option.name).or_insert(values);
+                }
+            }
+        }
+
+        serde_json::from_value(serde_json::Value::Object(fields)).map_err(|error| error.to_string())
+    }
+
     pub fn parse(arguments: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut result = Self::default();
         let mut args = arguments.peekable();
@@ -275,7 +373,7 @@ impl Options {
             .max()
             .unwrap_or(6);
         println!(
-            "Usage:\n  fotone <root> [options]\n\nOptions:\n  {:width$}  {:<7}  Description",
+            "Usage:\n  fotone [root] [options]\n\nRoot: CLI directory or dist in config. Relative paths use the working directory.\nCLI options override config values.\n\nOptions:\n  {:width$}  {:<7}  Description",
             "Option", "Default"
         );
 
@@ -302,7 +400,7 @@ impl Options {
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-struct JsonConfig {
+pub struct JsonConfig {
     base_path: String,
     trusted_proxies: Vec<String>,
     extension_fallback: bool,
@@ -494,7 +592,7 @@ fn env_vars() -> Result<HashMap<String, String>, String> {
 }
 
 impl Config {
-    pub fn load(options: &Options) -> Result<Self, String> {
+    pub fn load(options: &Options, json: JsonConfig) -> Result<Self, String> {
         let [root] = options.roots.as_slice() else {
             return Err("Specify one static root directory.".into());
         };
@@ -505,16 +603,6 @@ impl Config {
         if !directory.is_dir() {
             return Err("Static root must be a directory.".into());
         }
-
-        let json: JsonConfig = match options.get("config") {
-            Some(path) => {
-                let content = fs::read(path)
-                    .map_err(|error| format!("Cannot read configuration: {error}"))?;
-                serde_json::from_slice(&content)
-                    .map_err(|error| format!("Invalid JSON configuration: {error}"))?
-            }
-            None => JsonConfig::default(),
-        };
 
         if decode_path(&json.base_path).is_none()
             || (json.base_path.len() > 1 && json.base_path.ends_with('/'))
@@ -853,6 +941,179 @@ impl Auth {
                 .await
                 .unwrap_or(false)
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_cli_option_except_config_has_a_json_equivalent() {
+        let values = json!({
+            "host": "127.0.0.1", "port": 8080, "spa": true, "langs": "en,it",
+            "rewrite": ["/from=/to"], "redirect": ["/old=/new=301"],
+            "header": ["X-Test: config"], "auth": "user:password",
+            "authInclude": ["/private/**"], "authExclude": ["/public/**"],
+            "cors": true, "coop": true, "coep": true, "pna": true,
+            "immutable": true, "maxage": 60, "timeout": 10,
+            "envJson": "PATH", "quiet": true, "help": true, "version": true,
+            "dist": "./dist", "basePath": "/site"
+        });
+        let mut options = Options::default();
+        let config = options
+            .merge_config(values.to_string().as_bytes())
+            .expect("config");
+
+        for option in OPTIONS.iter().filter(|option| option.name != "config") {
+            assert!(options.values.contains_key(option.name), "{}", option.name);
+        }
+
+        assert_eq!(options.roots, vec![PathBuf::from("./dist")]);
+        assert_eq!(options.get("spa"), Some("index.html"));
+        assert_eq!(options.get("port"), Some("8080"));
+        assert_eq!(options.list("auth-include"), ["/private/**"]);
+        assert_eq!(config.base_path, "/site");
+    }
+
+    #[test]
+    fn cli_values_replace_config_values_and_repeated_lists() {
+        let mut options = Options::parse(
+            [
+                "./cli",
+                "--port=9090",
+                "--spa=cli.html",
+                "--header=X-CLI: one",
+                "--header=X-CLI: two",
+                "--auth-include=/cli/**",
+                "--cors",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .expect("CLI");
+        options
+            .merge_config(
+                br#"{
+            "dist":"./config", "port":8080, "spa":true,
+            "header":["X-Config: value"], "authInclude":["/config/**"], "cors":false
+        }"#,
+            )
+            .expect("config");
+
+        assert_eq!(options.roots, vec![PathBuf::from("./cli")]);
+        assert_eq!(options.get("port"), Some("9090"));
+        assert_eq!(options.get("spa"), Some("cli.html"));
+        assert_eq!(options.list("header"), ["X-CLI: one", "X-CLI: two"]);
+        assert_eq!(options.list("auth-include"), ["/cli/**"]);
+        assert!(options.flag("cors"));
+    }
+
+    #[test]
+    fn false_flags_and_empty_lists_leave_features_disabled() {
+        let mut options = Options::default();
+        options
+            .merge_config(
+                br#"{
+            "spa":false, "cors":false, "coop":false, "coep":false, "pna":false,
+            "immutable":false, "quiet":false, "help":false, "version":false,
+            "header":[], "rewrite":[], "redirect":[], "authInclude":[], "authExclude":[]
+        }"#,
+            )
+            .expect("config");
+        assert!(options.values.is_empty());
+    }
+
+    #[test]
+    fn rejects_unknown_keys_and_wrong_json_types() {
+        for config in [
+            json!({"config":"other.json"}),
+            json!({"unknown":true}),
+            json!({"env-json":"PATH"}),
+            json!({"dist":[]}),
+            json!({"dist":null}),
+            json!({"port":"8080"}),
+            json!({"port":-1}),
+            json!({"timeout":1.5}),
+            json!({"maxage":false}),
+            json!({"spa":1}),
+            json!({"cors":"true"}),
+            json!({"host":null}),
+            json!({"envJson":["PATH"]}),
+            json!({"header":"X-Test: value"}),
+            json!({"authInclude":[1]}),
+            json!([]),
+            json!(null),
+        ] {
+            assert!(
+                Options::default()
+                    .merge_config(config.to_string().as_bytes())
+                    .is_err(),
+                "{config}"
+            );
+        }
+    }
+
+    #[test]
+    fn config_values_use_server_validation_and_existing_structured_rules() {
+        let mut options = Options::default();
+        let config = json!({
+            "dist": env!("CARGO_MANIFEST_DIR"), "host":"127.0.0.1", "port":0,
+            "spa":"fallback.html", "timeout":5, "quiet":true,
+            "auth":"user:password", "authInclude":["/private/**"], "authExclude":["/private/open"],
+            "maxage":60, "immutable":true, "cors":true, "coop":true, "coep":true, "pna":true,
+            "envJson":"PATH", "langs":"en,it", "basePath":"/site",
+            "rewrite":["/a=/b"], "redirect":["/old=/new"], "header":["X-Test: config"],
+            "rewrites":[{"source":"/c", "destination":"/d"}],
+            "redirects":[{"source":"/legacy", "destination":"/new"}],
+            "headers":[{"paths":["/**"], "X-Structured":"yes"}]
+        });
+        let json = options
+            .merge_config(config.to_string().as_bytes())
+            .expect("JSON config");
+        let config = Config::load(&options, json).expect("server config");
+
+        assert_eq!(config.host, "127.0.0.1");
+        assert_eq!(config.port, 0);
+        assert_eq!(config.spa.as_deref(), Some("/fallback.html"));
+        assert_eq!(config.timeout, Duration::from_secs(5));
+        assert!(config.quiet && config.cors && config.auth.is_some());
+        assert_eq!(config.cache_control, "private, max-age=60, immutable");
+        assert!(config.env_json.is_some());
+        assert_eq!(
+            config.language_redirect.expect("languages").default,
+            "/site/en"
+        );
+        assert_eq!(config.rewrites.len(), 2);
+        assert_eq!(config.redirects.len(), 2);
+        assert_eq!(config.headers.len(), 5);
+        assert_eq!(config.header_rules.len(), 1);
+    }
+
+    #[test]
+    fn rejects_invalid_server_values_from_config() {
+        for (key, value) in [
+            ("port", json!(65536)),
+            ("timeout", json!(2147484)),
+            ("maxage", json!(2147483648u64)),
+            ("host", json!(" ")),
+            ("spa", json!("/")),
+            ("auth", json!("invalid")),
+            ("envJson", json!("INVALID-NAME")),
+            ("langs", json!("!")),
+            ("header", json!(["invalid"])),
+            ("rewrite", json!(["invalid"])),
+            ("redirect", json!(["/a=/b=200"])),
+        ] {
+            let mut fields = json!({"dist":env!("CARGO_MANIFEST_DIR")});
+            fields[key] = value;
+            let mut options = Options::default();
+            let json = options
+                .merge_config(fields.to_string().as_bytes())
+                .expect("JSON config");
+            assert!(Config::load(&options, json).is_err(), "{key}");
         }
     }
 }

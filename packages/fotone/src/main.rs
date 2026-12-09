@@ -41,7 +41,8 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let options = Options::parse(env::args().skip(1))?;
+    let mut options = Options::parse(env::args().skip(1))?;
+    let json = options.load_config()?;
 
     if options.flag("help") {
         Options::help();
@@ -53,7 +54,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let config = Config::load(&options)?;
+    let config = Config::load(&options, json)?;
     let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .max_blocking_threads(parallelism.max(8))

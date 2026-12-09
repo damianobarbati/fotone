@@ -3,6 +3,10 @@ import { Code, FadeIn } from 'nano-ux';
 import { ReferenceTable } from './ReferenceTable.tsx';
 
 const example = {
+  dist: './dist',
+  port: 8080,
+  spa: true,
+  envJson: 'API_URL,APP_ENV',
   languageRedirect: { default: '/en/home', en: '/en/home', it: '/it/benvenuto' },
   headers: [{ paths: ['/assets/**'], 'Cache-Control': 'public, max-age=86400' }],
   redirects: [{ source: '/old/:path*', destination: '/guide/:path', status: 301 }],
@@ -16,6 +20,38 @@ const columns = [
 ];
 
 const options: [string, string, string, string][] = [
+  ['dist', 'string', 'Required without CLI root', 'Static directory. A positional CLI directory overrides this value.'],
+  ['host', 'string', 'HOST or "0.0.0.0"', 'Bind address.'],
+  ['port', 'integer', 'PORT or 0', 'Bind TCP port from 0 to 65535. Port 0 lets the OS choose.'],
+  [
+    'spa',
+    'boolean or string',
+    'false',
+    'Use true for index.html, a file path for a custom fallback, or false to disable it.',
+  ],
+  ['langs', 'string', 'none', 'Comma-separated language tags, with the default first. Overrides languageRedirect.'],
+  ['rewrite', 'string[]', '[]', 'CLI-style rules: ["/from=/to"]. Runs before structured rewrites.'],
+  [
+    'redirect',
+    'string[]',
+    '[]',
+    'CLI-style rules: ["/old=/new=301"]. Status defaults to 302. Runs before structured redirects.',
+  ],
+  ['header', 'string[]', '[]', 'Response headers: ["X-Example: value"]. Applies before structured headers.'],
+  ['auth', 'string', 'none', 'Basic Auth credentials as user:password or an Apache bcrypt record.'],
+  ['authInclude', 'string[]', '[]', 'Protect only matching paths with Basic Auth.'],
+  ['authExclude', 'string[]', '[]', 'Exclude matching paths from Basic Auth.'],
+  ['cors', 'boolean', 'false', 'Set Access-Control-Allow-Origin.'],
+  ['coop', 'boolean', 'false', 'Set Cross-Origin-Opener-Policy.'],
+  ['coep', 'boolean', 'false', 'Set Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy.'],
+  ['pna', 'boolean', 'false', 'Set Access-Control-Allow-Private-Network.'],
+  ['immutable', 'boolean', 'false', 'Add immutable to Cache-Control.'],
+  ['maxage', 'integer', 'none', 'Cache max-age in seconds, from 0 to 2147483647.'],
+  ['timeout', 'integer', '30', 'Idle timeout in seconds, from 0 to 2147483. Use 0 to disable it.'],
+  ['envJson', 'string', 'none', 'Comma-separated environment variable names to expose as JSON at /env.'],
+  ['quiet', 'boolean', 'false', 'Suppress output and logs.'],
+  ['help', 'boolean', 'false', 'Show help and exit. Does not require dist.'],
+  ['version', 'boolean', 'false', 'Show the version and exit. Does not require dist.'],
   [
     'basePath',
     'string',
@@ -36,7 +72,12 @@ const options: [string, string, string, string][] = [
     'true',
     'Redirect paths with a trailing slash to the path without it. Keep the slash on /.',
   ],
-  ['spaExcludes', 'string[]', '[]', 'Public path patterns that skip SPA fallback. Applies when --spa is enabled.'],
+  [
+    'spaExcludes',
+    'string[]',
+    '[]',
+    'Public path patterns that skip SPA fallback. Applies when spa or --spa is enabled.',
+  ],
   ['headers', 'object[]', '[]', 'Set or remove response headers for matching public paths.'],
   ['rewrites', 'object[]', '[]', 'Serve a local path under the static root without changing the browser URL.'],
   ['redirects', 'object[]', '[]', 'Send the browser to a local path or an absolute HTTP or HTTPS URL.'],
@@ -44,7 +85,7 @@ const options: [string, string, string, string][] = [
     'languageRedirect',
     'object',
     'off',
-    'Redirect requests for / based on Accept-Language. Use --langs to override these destinations. Explicit redirects take precedence.',
+    'Redirect requests for / based on Accept-Language. Use langs or --langs to override these destinations. Explicit redirects take precedence.',
   ],
 ];
 
@@ -83,9 +124,22 @@ export const ConfigReference = ({ className }: ConfigReferenceProps) => {
       <div>
         <h2 id="configuration">Config Reference</h2>
         <p>
-          Pass a JSON file with <code>--config</code>. All top-level keys are optional. Fotone rejects unknown keys.
+          Fotone loads <code>./fotone.json</code> from the working directory when the file exists. Use{' '}
+          <code>--config</code> to select a different file. An explicit config file must exist. All CLI options except{' '}
+          <code>config</code> are supported as camelCase keys. Fotone rejects unknown keys and invalid types.
         </p>
-        <Code language="bash" copyable text="npx fotone ./dist --config fotone.json" />
+        <p>
+          Set <code>dist</code> in the config or pass a CLI root directory. Relative paths use the working directory,
+          including when the config file is in another directory. CLI values override config values. Repeated CLI
+          options replace the corresponding config array.
+        </p>
+        <p>
+          For host and port, the order is CLI, config, environment, then default. Fotone reads <code>.env</code> from
+          the working directory; process environment values take priority. <code>envJson</code> selects existing
+          variables and fails if a selected variable is missing. CLI <code>--help</code> and <code>--version</code>
+          skip config loading.
+        </p>
+        <Code language="bash" copyable text="npx fotone" />
       </div>
       <ReferenceTable label="JSON configuration options" columns={columns} rows={options} />
       <div>
@@ -99,8 +153,9 @@ export const ConfigReference = ({ className }: ConfigReferenceProps) => {
           the rewrite or redirect destination to insert the captured value.
         </p>
         <p>
-          Redirects run before rewrites. For each rule type, the first match wins. Fotone checks CLI rules before JSON
-          rules. Header rules run in file order after generated headers and CLI headers.
+          Redirects run before rewrites. For each rule type, the first match wins. Fotone checks <code>rewrite</code>{' '}
+          and <code>redirect</code> rules before their structured <code>rewrites</code> and <code>redirects</code>{' '}
+          rules. Header rules run in file order after generated headers and <code>header</code> entries.
         </p>
       </div>
       <Code language="json" copyable text={JSON.stringify(example, null, 2)} />
