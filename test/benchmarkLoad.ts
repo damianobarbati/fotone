@@ -53,7 +53,6 @@ export const runRound = async ({
   });
 
   const stop = () => client.stop();
-
   deadline.addEventListener('abort', stop, { once: true });
 
   try {

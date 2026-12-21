@@ -55,7 +55,6 @@ const createHonoServer = async () => {
 
     const encoding = response.headers.get('content-encoding') ?? identity;
     const tag = `W/"${size}-${Date.parse(modified)}-${encoding}"`;
-
     context.header('ETag', tag);
     context.header('Vary', 'Accept-Encoding');
     context.header('Cache-Control', 'no-cache');

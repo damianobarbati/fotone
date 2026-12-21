@@ -15,14 +15,14 @@
     "nano-ux": "^0.0.40",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.93.0",
+    "react-hook-form": "^7.94.0",
     "swr": "^2.5.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "nano-ssg": "0.0.16",
+    "nano-ssg": "0.0.17",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.2"
+    "vite": "^8.4.5"
   }
 }

@@ -307,7 +307,6 @@ describe('Fotone CLI', () => {
     it('seeks to a model in a streamed archive with a matching strong validator', async ({ onTestFinished }) => {
       const archive = Buffer.alloc(2 * 1024 * 1024);
       const start = archive.length - 100;
-
       archive.write('model', start);
 
       const test = await fixture({
