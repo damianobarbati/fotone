@@ -24,7 +24,7 @@ const options: [string, string, string][] = [
   ['-i, --immutable', 'off', 'Set the Cache-Control to immutable.'],
   ['-m, --maxage <seconds>', 'none', 'Set the Cache-Control max-age in seconds.'],
   ['-t, --timeout <seconds>', '30', 'Set the idle timeout in seconds. Use 0 to disable it.'],
-  ['--env-json <names>', 'none', 'Expose a comma-separated list of environment variables as JSON at /env.'],
+  ['--public-env <names>', 'none', 'Expose a comma-separated list of environment variables as JSON at /env.'],
   ['-q, --quiet', 'off', 'Suppress output and logs.'],
   [
     '-c, --config <file>',

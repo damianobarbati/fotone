@@ -43,7 +43,7 @@ impl OptionSpec {
                 serde_json::Value::String(file) => vec![file],
                 _ => return Err(invalid("a boolean or a file path string")),
             },
-            "header" | "rewrite" | "redirect" | "auth-include" | "auth-exclude" => {
+            "header" | "rewrite" | "redirect" | "auth-include" | "auth-exclude" | "public-env" => {
                 serde_json::from_value::<Vec<String>>(value)
                     .map_err(|_| invalid("an array of strings"))?
             }
@@ -193,7 +193,7 @@ const OPTIONS: &[OptionSpec] = &[
         description: "Set idle timeout in seconds (0 disables it)",
     },
     OptionSpec {
-        name: "env-json",
+        name: "public-env",
         alias: None,
         value: "<names>",
         default: "none",
@@ -344,7 +344,15 @@ impl Options {
                 .ok_or_else(|| format!("--{} requires a value.", option.name))?,
         };
 
-        self.values.entry(option.name).or_default().push(value);
+        if option.name == "public-env" {
+            let names = value
+                .split(',')
+                .map(|name| name.trim().to_owned())
+                .collect();
+            self.values.insert(option.name, names);
+        } else {
+            self.values.entry(option.name).or_default().push(value);
+        }
         Ok(())
     }
 
@@ -505,7 +513,7 @@ pub struct Config {
     pub timeout: Duration,
     pub quiet: bool,
     pub auth: Option<Auth>,
-    pub env_json: Option<Bytes>,
+    pub public_env: Option<Bytes>,
     pub language_redirect: Option<LanguageRedirect>,
     pub spa: Option<String>,
     pub spa_excludes: Vec<Pattern>,
@@ -664,28 +672,27 @@ impl Config {
             })
             .transpose()?;
 
-        let env_json = options
-            .get("env-json")
-            .map(|names| {
-                let valid = Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").expect("literal regex");
-                let mut exported = serde_json::Map::new();
+        let names = options.list("public-env");
+        let public_env = if names.is_empty() {
+            None
+        } else {
+            let valid = Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").expect("literal regex");
+            let mut exported = serde_json::Map::new();
 
-                for name in names.split(',').map(str::trim) {
-                    if !valid.is_match(name) {
-                        return Err("--env-json requires valid variable names.".to_owned());
-                    }
-
-                    let value = vars
-                        .get(name)
-                        .ok_or_else(|| format!("Missing environment variable: {name}."))?;
-                    exported.insert(name.to_owned(), value.clone().into());
+            for name in names {
+                if !valid.is_match(name) {
+                    return Err("--public-env requires valid variable names.".to_owned());
                 }
 
-                serde_json::to_vec(&exported)
-                    .map(Bytes::from)
-                    .map_err(|error| error.to_string())
-            })
-            .transpose()?;
+                let value = vars
+                    .get(name)
+                    .ok_or_else(|| format!("Missing environment variable: {name}."))?;
+                exported.insert(name.clone(), value.clone().into());
+            }
+
+            let payload = serde_json::to_vec(&exported).map_err(|error| error.to_string())?;
+            Some(Bytes::from(payload))
+        };
 
         let mut rewrites = options
             .list("rewrite")
@@ -781,7 +788,7 @@ impl Config {
             timeout: Duration::from_secs(timeout),
             quiet: options.flag("quiet"),
             auth,
-            env_json,
+            public_env,
             language_redirect: match options.get("langs") {
                 Some(value) => Some(LanguageRedirect::from_cli(value, &json.base_path)?),
                 None => json.language_redirect,
@@ -959,7 +966,7 @@ mod tests {
             "authInclude": ["/private/**"], "authExclude": ["/public/**"],
             "cors": true, "coop": true, "coep": true, "pna": true,
             "immutable": true, "maxage": 60, "timeout": 10,
-            "envJson": "PATH", "quiet": true, "help": true, "version": true,
+            "publicEnv": ["PATH"], "quiet": true, "help": true, "version": true,
             "dist": "./dist", "basePath": "/site"
         });
         let mut options = Options::default();
@@ -979,11 +986,17 @@ mod tests {
     }
 
     #[test]
+    fn rejects_legacy_environment_flag() {
+        assert!(Options::parse(["--env-json=PATH".to_owned()].into_iter()).is_err());
+    }
+
+    #[test]
     fn cli_values_replace_config_values_and_repeated_lists() {
         let mut options = Options::parse(
             [
                 "./cli",
                 "--port=9090",
+                "--public-env=API_URL,APP_ENV",
                 "--spa=cli.html",
                 "--header=X-CLI: one",
                 "--header=X-CLI: two",
@@ -997,7 +1010,7 @@ mod tests {
         options
             .merge_config(
                 br#"{
-            "dist":"./config", "port":8080, "spa":true,
+            "dist":"./config", "port":8080, "spa":true, "publicEnv":["PRIVATE"],
             "header":["X-Config: value"], "authInclude":["/config/**"], "cors":false
         }"#,
             )
@@ -1005,6 +1018,7 @@ mod tests {
 
         assert_eq!(options.roots, vec![PathBuf::from("./cli")]);
         assert_eq!(options.get("port"), Some("9090"));
+        assert_eq!(options.list("public-env"), ["API_URL", "APP_ENV"]);
         assert_eq!(options.get("spa"), Some("cli.html"));
         assert_eq!(options.list("header"), ["X-CLI: one", "X-CLI: two"]);
         assert_eq!(options.list("auth-include"), ["/cli/**"]);
@@ -1031,7 +1045,7 @@ mod tests {
         for config in [
             json!({"config":"other.json"}),
             json!({"unknown":true}),
-            json!({"env-json":"PATH"}),
+            json!({"public-env":"PATH"}),
             json!({"dist":[]}),
             json!({"dist":null}),
             json!({"port":"8080"}),
@@ -1041,7 +1055,9 @@ mod tests {
             json!({"spa":1}),
             json!({"cors":"true"}),
             json!({"host":null}),
-            json!({"envJson":["PATH"]}),
+            json!({"envJson":"PATH"}),
+            json!({"publicEnv":"PATH"}),
+            json!({"publicEnv":[1]}),
             json!({"header":"X-Test: value"}),
             json!({"authInclude":[1]}),
             json!([]),
@@ -1064,7 +1080,7 @@ mod tests {
             "spa":"fallback.html", "timeout":5, "quiet":true,
             "auth":"user:password", "authInclude":["/private/**"], "authExclude":["/private/open"],
             "maxage":60, "immutable":true, "cors":true, "coop":true, "coep":true, "pna":true,
-            "envJson":"PATH", "langs":"en,it", "basePath":"/site",
+            "publicEnv":["PATH"], "langs":"en,it", "basePath":"/site",
             "rewrite":["/a=/b"], "redirect":["/old=/new"], "header":["X-Test: config"],
             "rewrites":[{"source":"/c", "destination":"/d"}],
             "redirects":[{"source":"/legacy", "destination":"/new"}],
@@ -1081,7 +1097,7 @@ mod tests {
         assert_eq!(config.timeout, Duration::from_secs(5));
         assert!(config.quiet && config.cors && config.auth.is_some());
         assert_eq!(config.cache_control, "private, max-age=60, immutable");
-        assert!(config.env_json.is_some());
+        assert!(config.public_env.is_some());
         assert_eq!(
             config.language_redirect.expect("languages").default,
             "/site/en"
@@ -1101,7 +1117,9 @@ mod tests {
             ("host", json!(" ")),
             ("spa", json!("/")),
             ("auth", json!("invalid")),
-            ("envJson", json!("INVALID-NAME")),
+            ("publicEnv", json!(["INVALID-NAME"])),
+            ("publicEnv", json!(["PATH,HOME"])),
+            ("publicEnv", json!(["FOTONE_TEST_MISSING_VARIABLE"])),
             ("langs", json!("!")),
             ("header", json!(["invalid"])),
             ("rewrite", json!(["invalid"])),

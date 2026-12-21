@@ -111,7 +111,7 @@ fn default_config_serves_dist_and_exports_runtime_environment() {
         "fotone.json",
         &json!({
             "dist":"./dist", "host":"127.0.0.1", "port":0, "spa":true,
-            "envJson":"FOTONE_TEST_API", "cors":true, "coep":true, "pna":true,
+            "publicEnv":["FOTONE_TEST_API"], "cors":true, "coep":true, "pna":true,
             "maxage":60, "immutable":true, "header":["X-Config: yes"],
             "rewrite":["/rewritten=/index.html"], "redirect":["/old=/new=301"]
         })
@@ -130,6 +130,17 @@ fn default_config_serves_dist_and_exports_runtime_environment() {
     assert!(request(port, "/env").ends_with("{\"FOTONE_TEST_API\":\"https://example.test\"}"));
     assert!(request(port, "/rewritten").ends_with("config home"));
     assert!(request(port, "/old").starts_with("HTTP/1.1 301"));
+}
+
+#[test]
+fn empty_public_env_disables_endpoint() {
+    let mut fixture = Fixture::new();
+    fixture.write(
+        "fotone.json",
+        r#"{"dist":"./dist","host":"127.0.0.1","port":0,"publicEnv":[]}"#,
+    );
+    let port = fixture.start(&[]);
+    assert!(request(port, "/env").starts_with("HTTP/1.1 404"));
 }
 
 #[test]

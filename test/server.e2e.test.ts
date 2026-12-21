@@ -477,7 +477,7 @@ describe('Fotone CLI', () => {
     });
 
     it('serves only allowlisted environment values through the virtual route', async ({ onTestFinished }) => {
-      const test = await fixture({ onTestFinished, files: {}, values: { 'env-json': 'PATH' } });
+      const test = await fixture({ onTestFinished, files: {}, values: { 'public-env': 'PATH' } });
 
       const response = await test.send('/env');
       expect(response.headers).toMatchObject({

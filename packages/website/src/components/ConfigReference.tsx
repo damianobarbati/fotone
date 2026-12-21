@@ -6,7 +6,7 @@ const example = {
   dist: './dist',
   port: 8080,
   spa: true,
-  envJson: 'API_URL,APP_ENV',
+  publicEnv: ['API_URL', 'APP_ENV'],
   languageRedirect: { default: '/en/home', en: '/en/home', it: '/it/benvenuto' },
   headers: [{ paths: ['/assets/**'], 'Cache-Control': 'public, max-age=86400' }],
   redirects: [{ source: '/old/:path*', destination: '/guide/:path', status: 301 }],
@@ -48,7 +48,7 @@ const options: [string, string, string, string][] = [
   ['immutable', 'boolean', 'false', 'Add immutable to Cache-Control.'],
   ['maxage', 'integer', 'none', 'Cache max-age in seconds, from 0 to 2147483647.'],
   ['timeout', 'integer', '30', 'Idle timeout in seconds, from 0 to 2147483. Use 0 to disable it.'],
-  ['envJson', 'string', 'none', 'Comma-separated environment variable names to expose as JSON at /env.'],
+  ['publicEnv', 'string[]', 'none', 'Environment variable names to expose as JSON at /env.'],
   ['quiet', 'boolean', 'false', 'Suppress output and logs.'],
   ['help', 'boolean', 'false', 'Show help and exit. Does not require dist.'],
   ['version', 'boolean', 'false', 'Show the version and exit. Does not require dist.'],
@@ -135,7 +135,7 @@ export const ConfigReference = ({ className }: ConfigReferenceProps) => {
         </p>
         <p>
           For host and port, the order is CLI, config, environment, then default. Fotone reads <code>.env</code> from
-          the working directory; process environment values take priority. <code>envJson</code> selects existing
+          the working directory; process environment values take priority. <code>publicEnv</code> selects existing
           variables and fails if a selected variable is missing. CLI <code>--help</code> and <code>--version</code>
           skip config loading.
         </p>

@@ -153,7 +153,7 @@ impl State {
         }
 
         if path == "/env"
-            && let Some(payload) = &self.config.env_json
+            && let Some(payload) = &self.config.public_env
         {
             return Ok(reply.json(StatusCode::OK, payload.clone()));
         }
