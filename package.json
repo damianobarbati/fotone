@@ -1,29 +1,28 @@
 {
   "name": "fotone-monorepo",
   "version": "0.0.13",
+  "private": true,
   "license": "MIT",
   "author": "Damiano Barbati <damiano.barbati@gmail.com> (https://github.com/damianobarbati)",
   "repository": "https://github.com/damianobarbati/fotone",
-  "private": true,
-  "publishConfig": {
-    "directory": ".publish"
-  },
-  "type": "module",
   "description": "The fastest one-command static web server in the world.",
+  "type": "module",
   "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=26.7",
-    "pnpm": ">=12.18"
+    "pnpm": ">=12.31.0"
   },
   "scripts": {
+    "lint": "oxlint --fix && biome check --write && tsc --noEmit",
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "build": "pnpm -r --if-present run build",
+    "test": "pnpm -r --if-present run test && vitest run",
     "bump": "pnpm -r --include-workspace-root version",
-    "lint": "oxlint --fix && biome check --write --unsafe && tsc",
+    "release": "pnpm -F fotone publish --no-git-checks --access public",
+    "postbump": "node pack.ts --sync-version",
     "fotone": "cargo run --quiet --locked --release --manifest-path packages/fotone/Cargo.toml --",
-    "build": "cargo build --locked --release --manifest-path packages/fotone/Cargo.toml",
-    "prepack": "node pack.ts",
-    "pretest": "pnpm build",
-    "test": "cargo test --locked --release --manifest-path packages/fotone/Cargo.toml && vitest run",
-    "prebenchmark": "pnpm build",
+    "pretest": "pnpm -F fotone run build",
+    "prebenchmark": "pnpm -F fotone run build",
     "benchmark": "vitest bench --config test/vitest.config.ts --run"
   },
   "devDependencies": {

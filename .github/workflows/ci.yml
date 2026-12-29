@@ -12,12 +12,12 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
+  test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -31,40 +31,29 @@ jobs:
           node-version-file: package.json
           cache: pnpm
 
-      - name: Check release version
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          node --input-type=module <<'NODE'
-          import manifest from './package.json' with { type: 'json' };
-
-          const expectedTag = `v${manifest.version}`;
-          if (process.env.GITHUB_REF_NAME !== expectedTag) {
-            throw new Error(`Expected tag ${expectedTag} for Fotone`);
-          }
-          NODE
-          node pack.ts --sync-version
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build
+        run: pnpm build
+
       - name: Lint
-        run: pnpm lint
+        run: |
+          pnpm lint
+          git diff --exit-code
 
       - name: Test
         run: pnpm test
 
-      - name: Build website
-        run: pnpm -F website build
-
       - name: Upload website
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_PATH != ''
         uses: actions/upload-pages-artifact@v5
         with:
-          path: packages/website/dist
+          path: ${{ vars.PAGES_PATH }}
 
   pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_PATH != ''
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -80,7 +69,7 @@ jobs:
 
   darwin-arm64:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: verify
+    needs: test
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -107,7 +96,7 @@ jobs:
 
   linux:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: verify
+    needs: test
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     strategy:
@@ -154,9 +143,9 @@ jobs:
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [darwin-arm64, linux]
+    needs: [test, darwin-arm64, linux]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -173,6 +162,26 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check release version
+        env:
+          PACKAGE_MANIFEST: ${{ vars.NPM_PACKAGE_MANIFEST }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const root = JSON.parse(readFileSync('package.json', 'utf8'));
+          const name = root.name.replace(/-monorepo$/, '');
+          const path = process.env.PACKAGE_MANIFEST || `packages/${name}/package.json`;
+          const manifest = JSON.parse(readFileSync(path, 'utf8'));
+          if (manifest.name !== name || manifest.version !== root.version || manifest.private) {
+            throw new Error(`Expected public package ${name}@${root.version} in ${path}`);
+          }
+          const expectedTag = `v${manifest.version}`;
+          if (process.env.GITHUB_REF_NAME !== expectedTag) {
+            throw new Error(`Expected tag ${expectedTag} for ${manifest.name}`);
+          }
+          NODE
 
       - name: Download Apple Silicon binary
         uses: actions/download-artifact@v8
@@ -192,8 +201,7 @@ jobs:
           name: fotone-linux-arm64
           path: packages/fotone/target/aarch64-unknown-linux-musl/release
 
-      - name: Publish Fotone to npm
+      - name: Publish package
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          PNPM_CONFIG_GIT_CHECKS: "false"
-        run: pnpm publish --access=public
+        run: pnpm release

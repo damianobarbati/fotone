@@ -57,25 +57,36 @@ Options:
 
 ## Development
 
-Full reference and benchmarks are at <https://damianobarbati.github.io/fotone/>.
+Use pnpm 12.31.0 from the repository root.
 
-Setup:
+| Command                         | Purpose                           |
+|---------------------------------|-----------------------------------|
+| `pnpm install`                  | Install workspace dependencies.   |
+| `pnpm dev`                      | Start development.                |
+| `pnpm build`                    | Build all packages.               |
+| `pnpm lint`                     | Apply safe fixes and check types. |
+| `pnpm test`                     | Run the test suites.              |
+| `pnpm bump <patch/minor/major>` | Increment the patch version.      |
+| `pnpm release`                  | Publish to npm in GitHub Actions. |
+
+Run `pnpm build` before the first check. CI fails if lint changes tracked files.
+
+Install Rust and Cargo before building. Run `pnpm dev` to start the demo and the [website](http://localhost:3001).
+See the [reference and benchmarks](https://damianobarbati.github.io/fotone/). Run `pnpm benchmark` for local measurements.
+The release job collects the macOS ARM64, Linux x64 and Linux ARM64 executables before packaging.
+
+## Release
+
+1. Start with a clean working tree. Run one `pnpm bump` command and check that the root and public package versions match.
+2. Commit the changes and merge them into `main`.
+3. On the merged commit, create and push the matching tag.
 
 ```sh
-fnm install
-npm install -g corepack
-corepack enable
-pnpm install
-brew install rust
+tag="v$(node -p 'JSON.parse(process.getBuiltinModule("fs").readFileSync("package.json")).version')"
+git tag "$tag"
+git push origin "$tag"
 ```
 
-```sh
-pnpm build
-pnpm test
-```
-
-Website at `http://localhost:3001` with:
-
-```sh
-pnpm -F website dev
-```
+GitHub Actions runs `test`, checks the tag and runs `pnpm release`.
+Set the repository secret `NPM_TOKEN` and set `NPM_PACKAGE_MANIFEST` to `packages/fotone/package.json`.
+Set `PAGES_PATH` to `packages/website/dist` for the `pages` job on pushes to `main`.

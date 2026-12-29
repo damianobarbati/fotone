@@ -14,5 +14,7 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "erasableSyntaxOnly": true
-  }
+  },
+  "include": ["packages/**/*.ts", "packages/**/*.tsx", "test/**/*.ts", "pack.ts"],
+  "exclude": ["**/node_modules", "**/dist", "**/target"]
 }

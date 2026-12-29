@@ -1,29 +1,15 @@
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import manifest from './package.json' with { type: 'json' };
+import manifest from './packages/fotone/package.json' with { type: 'json' };
 
 const { version } = manifest;
 const root = import.meta.dirname;
 const packageRoot = join(root, 'packages/fotone');
-const publishRoot = join(root, '.publish');
 
 const binaries = {
   'fotone-darwin-arm64': 'target/release/fotone',
   'fotone-linux-x64': 'target/x86_64-unknown-linux-musl/release/fotone',
   'fotone-linux-arm64': 'target/aarch64-unknown-linux-musl/release/fotone',
-};
-
-const packageManifest = {
-  name: 'fotone',
-  version,
-  description: 'Production static HTTP server',
-  keywords: ['cli', 'command', 'http', 'http-server', 'serve', 'server', 'static'],
-  repository: { type: 'git', url: `git+${manifest.repository}.git` },
-  license: manifest.license,
-  type: 'module',
-  engines: { node: '>=24' },
-  bin: { fotone: 'cli.js' },
-  files: ['cli.js', 'bin/'],
 };
 
 const syncCargoVersion = async () => {
@@ -57,38 +43,22 @@ const syncCargoVersion = async () => {
 const pack = async () => {
   const sourceReadme = await readFile(join(root, 'README.md'), 'utf8');
   const [intro] = sourceReadme.split(/^## Development[ \t]*\r?$/m, 1);
-  const dist = join(root, 'dist');
+  const bin = join(packageRoot, 'bin');
 
-  await mkdir(dist, { recursive: true });
+  await mkdir(bin, { recursive: true });
 
-  const stage = await mkdtemp(join(dist, '.pack-'));
+  for (const [name, source] of Object.entries(binaries)) {
+    const executable = join(bin, name);
 
-  try {
-    const bin = join(stage, 'bin');
-
-    await mkdir(bin);
-
-    for (const [name, source] of Object.entries(binaries)) {
-      const executable = join(bin, name);
-
-      await copyFile(join(packageRoot, source), executable);
-      await chmod(executable, 0o755);
-    }
-
-    const launcher = join(stage, 'cli.js');
-
-    await copyFile(join(packageRoot, 'npm/cli.js'), launcher);
-    await chmod(launcher, 0o755);
-    await writeFile(join(stage, 'README.md'), `${intro.trimEnd()}\n`);
-    await writeFile(join(stage, 'package.json'), JSON.stringify(packageManifest, null, 2));
-
-    await rm(publishRoot, { recursive: true, force: true });
-    await rename(stage, publishRoot);
-
-    console.log(`Prepared ${packageManifest.name}@${version} in ${publishRoot}`);
-  } finally {
-    await rm(stage, { recursive: true, force: true });
+    await copyFile(join(packageRoot, source), executable);
+    await chmod(executable, 0o755);
   }
+
+  const launcher = join(packageRoot, 'cli.js');
+
+  await copyFile(join(packageRoot, 'npm/cli.js'), launcher);
+  await chmod(launcher, 0o755);
+  await writeFile(join(packageRoot, 'README.md'), `${intro.trimEnd()}\n`);
 };
 
 await syncCargoVersion();

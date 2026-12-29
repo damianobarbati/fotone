@@ -1,0 +1,35 @@
+{
+  "name": "fotone",
+  "version": "0.0.13",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/damianobarbati/fotone.git"
+  },
+  "description": "Production static HTTP server",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "cli",
+    "command",
+    "http",
+    "http-server",
+    "serve",
+    "server",
+    "static"
+  ],
+  "files": [
+    "cli.js",
+    "bin/"
+  ],
+  "bin": {
+    "fotone": "cli.js"
+  },
+  "scripts": {
+    "build": "cargo build --locked --release",
+    "test": "cargo test --locked --release",
+    "prepack": "node ../../pack.ts"
+  }
+}

@@ -8,3 +8,6 @@ dist/
 /.report/*
 /packages/fotone/target/
 /release.sh
+/packages/fotone/README.md
+/packages/fotone/bin/
+/packages/fotone/cli.js

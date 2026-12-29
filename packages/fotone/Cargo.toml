@@ -1,6 +1,6 @@
 [package]
 name = "fotone"
-version = "0.0.10"
+version = "0.0.13"
 edition = "2024"
 publish = false
 
