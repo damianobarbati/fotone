@@ -10,9 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/science-gothic": "^5.3.1",
+    "@fontsource-variable/science-gothic": "^6.0.1",
     "clsx-tw": "^1.0.9",
-    "nano-ux": "^0.0.40",
+    "nano-ux": "^0.0.43",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.94.0",
@@ -21,8 +21,8 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "nano-ssg": "0.0.17",
+    "nano-ssg": "0.0.18",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
