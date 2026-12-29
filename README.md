@@ -60,7 +60,7 @@ Options:
 Use pnpm 12.31.0 from the repository root.
 
 | Command                         | Purpose                           |
-|---------------------------------|-----------------------------------|
+| ------------------------------- | --------------------------------- |
 | `pnpm install`                  | Install workspace dependencies.   |
 | `pnpm dev`                      | Start development.                |
 | `pnpm build`                    | Build all packages.               |
