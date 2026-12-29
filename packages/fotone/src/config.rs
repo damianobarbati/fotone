@@ -474,6 +474,29 @@ pub struct LanguageRedirect {
 }
 
 impl LanguageRedirect {
+    fn default_tag(&self, base_path: &str) -> Option<&str> {
+        if self.languages.is_empty() {
+            return None;
+        }
+        let mapped = self
+            .languages
+            .iter()
+            .filter(|(_, path)| **path == self.default)
+            .map(|(tag, _)| tag.as_str())
+            .min();
+        if mapped.is_some() {
+            return mapped;
+        }
+        let prefix = format!("{}/", encode_path(base_path.trim_end_matches('/')));
+        let tag = self
+            .default
+            .strip_prefix(&prefix)
+            .unwrap_or(&self.default[1..])
+            .split('/')
+            .next()?;
+        is_language_tag(tag).then_some(tag)
+    }
+
     fn from_cli(value: &str, base_path: &str) -> Result<Self, String> {
         let tags: Vec<_> = value
             .split(',')
@@ -515,6 +538,7 @@ pub struct Config {
     pub auth: Option<Auth>,
     pub public_env: Option<Bytes>,
     pub language_redirect: Option<LanguageRedirect>,
+    pub default_language: Option<String>,
     pub spa: Option<String>,
     pub spa_excludes: Vec<Pattern>,
     pub trusted: Vec<IpNet>,
@@ -719,6 +743,20 @@ impl Config {
             )?);
         }
 
+        let language_redirect = match options.get("langs") {
+            Some(value) => Some(LanguageRedirect::from_cli(value, &json.base_path)?),
+            None => json.language_redirect,
+        };
+        let default_language = if redirects.iter().any(|rule| rule.negotiate) {
+            let tag = language_redirect
+                .as_ref()
+                .and_then(|redirect| redirect.default_tag(&json.base_path))
+                .ok_or("Automatic :lang redirects require languages and a default language.")?;
+            Some(tag.to_owned())
+        } else {
+            None
+        };
+
         let trusted = json
             .trusted_proxies
             .iter()
@@ -789,10 +827,8 @@ impl Config {
             quiet: options.flag("quiet"),
             auth,
             public_env,
-            language_redirect: match options.get("langs") {
-                Some(value) => Some(LanguageRedirect::from_cli(value, &json.base_path)?),
-                None => json.language_redirect,
-            },
+            language_redirect,
+            default_language,
             spa,
             spa_excludes: compile_patterns(&json.spa_excludes)?,
             trusted,

@@ -36,12 +36,11 @@ pub fn is_language_tag(value: &str) -> bool {
         .is_some_and(|preference| preference.get(2).is_none())
 }
 
-pub fn select_language_path<'a, 'header>(
+pub fn select_language<'a, 'header>(
     headers: impl Iterator<Item = &'header str>,
     languages: &'a HashMap<String, String>,
-    fallback: &'a str,
-) -> &'a str {
-    let mut result = fallback;
+) -> Option<(&'a String, &'a String)> {
+    let mut result = None;
     let mut best_quality = 0.0;
 
     for preference in headers.flat_map(|header| header.split(',')) {
@@ -59,8 +58,8 @@ pub fn select_language_path<'a, 'header>(
 
         let mut language = &parts[1];
         loop {
-            if let Some(path) = languages.get(language) {
-                result = path;
+            if let Some(entry) = languages.get_key_value(language) {
+                result = Some(entry);
                 best_quality = quality;
                 break;
             }
@@ -233,6 +232,9 @@ pub struct Rule {
     source: Pattern,
     destination: String,
     pub status: u16,
+    pub negotiate: bool,
+    uses_language: bool,
+    localized_target: Option<Pattern>,
 }
 
 impl Rule {
@@ -251,15 +253,56 @@ impl Rule {
             return Err("Invalid route target or status.".into());
         }
 
+        let uses_language = redirect
+            && REFERENCE
+                .captures_iter(&destination)
+                .any(|part| &part[1] == "lang");
+        let negotiate = uses_language
+            && !source
+                .split('/')
+                .any(|part| matches!(part, ":lang" | ":lang*"));
+
+        let source = Pattern::compile(source)?;
+        let target = destination.split(['?', '#']).next().unwrap_or_default();
+        let localized_target = if negotiate
+            && let Pattern::Segments(parts) = &source
+            && let Some(Segment::Remainder(name)) = parts.last()
+            && target.ends_with(&format!("/:{name}"))
+            && origin_path(target)
+        {
+            Pattern::compile(&format!("{target}*")).ok()
+        } else {
+            None
+        };
+
         Ok(Self {
-            source: Pattern::compile(source)?,
+            source,
             destination,
             status,
+            negotiate,
+            uses_language,
+            localized_target,
         })
     }
 
-    pub fn apply(&self, path: &str) -> Option<String> {
-        let captures = self.source.capture(path)?;
+    pub fn apply<'a>(
+        &'a self,
+        path: &'a str,
+        language: impl FnOnce() -> Option<(&'a str, &'a HashMap<String, String>)>,
+    ) -> Option<String> {
+        let mut captures = self.source.capture(path)?;
+        if self.negotiate {
+            let (tag, languages) = language()?;
+            if let Some(target) = &self.localized_target
+                && let Some(values) = target.capture(path)
+                && values.iter().any(|&(name, value)| {
+                    name == "lang" && (value == tag || languages.contains_key(value))
+                })
+            {
+                return None;
+            }
+            captures.push(("lang", tag));
+        }
         if captures.is_empty() {
             return Some(self.destination.clone());
         }
@@ -271,6 +314,15 @@ impl Rule {
                     .find(|(name, _)| *name == &reference[1])
                     .map_or_else(|| reference[0].to_owned(), |(_, value)| encode_path(value))
             });
+
+        if self.uses_language {
+            let target = expanded.split(['?', '#']).next().unwrap_or_default();
+            if decode_path(target)
+                .is_some_and(|target| target.trim_end_matches('/') == path.trim_end_matches('/'))
+            {
+                return None;
+            }
+        }
 
         Some(expanded.into_owned())
     }

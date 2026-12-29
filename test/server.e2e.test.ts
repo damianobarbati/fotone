@@ -533,6 +533,87 @@ describe('Fotone CLI', () => {
       );
     });
 
+    it('negotiates language tags independently of mapped home paths', async ({ onTestFinished }) => {
+      const directory = await mkdtemp(join(tmpdir(), 'fotone-language-config-'));
+
+      onTestFinished(async () => rm(directory, { recursive: true, force: true }));
+
+      const config = join(directory, 'config.json');
+
+      await writeFile(
+        config,
+        JSON.stringify({
+          languageRedirect: { default: '/welcome', en: '/welcome', it: '/it/benvenuto', fr: '/fr' },
+          redirects: [
+            { source: '/facekey', destination: '/:lang/product/facekey' },
+            { source: '/documentation/:path*', destination: '/:lang/documentation/:path' },
+            { source: '/old/:section/:path*', destination: '/:lang/:section/:path?via=old#top', status: 308 },
+            { source: '/it/account', destination: '/:lang/account' },
+            { source: '/guide/:path*', destination: '/guide/:lang/:path' },
+            { source: '/cycle', destination: '/:lang/cycle' },
+            { source: '/it/cycle', destination: '/cycle' },
+          ],
+          headers: [{ paths: ['/**'], Vary: 'Origin', 'Cache-Control': 'public' }],
+        }),
+      );
+
+      const test = await fixture({
+        onTestFinished,
+        files: { 'it/product/facekey.html': 'Product', 'it/account.html': 'Account' },
+        values: { config },
+      });
+
+      for (const [path, preference, status, location] of [
+        ['/facekey', 'it-IT', 302, '/it/product/facekey'],
+        ['/facekey', 'fr', 302, '/fr/product/facekey'],
+        ['/facekey', 'ja', 302, '/en/product/facekey'],
+        ['/facekey', undefined, 302, '/en/product/facekey'],
+        ['/facekey', 'en;q=0.5,it;q=0.9', 302, '/it/product/facekey'],
+        ['/facekey?ref=ads', 'it', 302, '/it/product/facekey?ref=ads'],
+        ['/documentation/sdk', 'fr', 302, '/fr/documentation/sdk'],
+        ['/old/sdk/a%20b?x=1&x=2', 'it', 308, '/it/sdk/a%20b?via=old&x=1&x=2#top'],
+        ['/it/product/facekey', 'fr', 200, undefined],
+        ['/it/account?ref=ads', 'it', 200, undefined],
+        ['/guide/sdk', 'it', 302, '/guide/it/sdk'],
+        ['/guide/it/sdk', 'fr', 404, undefined],
+        ['/cycle', 'it', 404, undefined],
+        ['/unknown', 'it', 404, undefined],
+      ] as const) {
+        for (const method of ['GET', 'HEAD']) {
+          const headers = preference ? { 'accept-language': preference } : undefined;
+          const response = await test.send(path, { method, headers });
+          expect(response.status, `${method} ${path}`).toBe(status);
+          expect(response.headers.location).toBe(location);
+
+          if (location) {
+            expect(response.headers.vary).toBe('Origin, Accept-Language');
+            expect(response.headers['cache-control']).toBe('no-store');
+          }
+
+          if (method === 'HEAD') expect(response.body.length).toBe(0);
+        }
+      }
+    });
+
+    it('uses captured languages without language configuration or negotiation', async ({ onTestFinished }) => {
+      const test = await fixture({
+        onTestFinished,
+        files: {},
+        values: { redirect: ['/:lang/legacy/:path*=/:lang/docs/:path=307', '/legacy=/:language'] },
+      });
+
+      const response = await test.send('/it/legacy/sdk/intro', { headers: { 'accept-language': 'fr' } });
+      expect(response.status).toBe(307);
+      expect(response.headers.location).toBe('/it/docs/sdk/intro');
+      expect(response.headers.vary).toBeUndefined();
+      expect(response.headers['cache-control']).not.toBe('no-store');
+      expect((await test.send('/legacy')).headers.location).toBe('/:language');
+    });
+
+    it('rejects automatic redirect rules without languages', async ({ onTestFinished }) => {
+      await expect(fixture({ onTestFinished, files: {}, values: { redirect: '/old=/:lang/new' } })).rejects.toThrow();
+    });
+
     it('uses the CLI language list under the configured base path', async ({ onTestFinished }) => {
       const directory = await mkdtemp(join(tmpdir(), 'fotone-language-config-'));
 
@@ -551,7 +632,12 @@ describe('Fotone CLI', () => {
       const test = await fixture({
         onTestFinished,
         files: { 'it/index.html': 'Italian', 'assets/app.js': 'asset' },
-        values: { config, langs: ' FR , IT ' },
+        values: { config, langs: ' FR , IT ', redirect: '/site/old=/site/:lang/new=301' },
+      });
+
+      expect(await test.send('/site/old?x=1', { method: 'HEAD' })).toMatchObject({
+        status: 301,
+        headers: { location: '/site/fr/new?x=1', vary: 'Accept-Language', 'cache-control': 'no-store' },
       });
 
       expect((await test.send('/', { headers: { 'accept-language': 'it-IT' } })).headers.location).toEqual('/site/it');

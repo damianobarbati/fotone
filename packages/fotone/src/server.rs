@@ -1,7 +1,7 @@
 use crate::{
-    config::{Config, Headers},
+    config::{Config, Headers, LanguageRedirect},
     files::{Asset, Content, Encoding, Files, Lookup, get_encodings, mime_type},
-    routing::{decode_path, encode_path, public_path, redirect_target, select_language_path},
+    routing::{Rule, decode_path, encode_path, public_path, redirect_target, select_language},
 };
 use bytes::Bytes;
 use futures_util::TryStreamExt;
@@ -12,6 +12,8 @@ use hyper::{
     header::{self, HeaderMap, HeaderName, HeaderValue},
 };
 use std::{
+    borrow::Cow,
+    cell::LazyCell,
     convert::Infallible,
     io,
     net::IpAddr,
@@ -158,34 +160,23 @@ impl State {
             return Ok(reply.json(StatusCode::OK, payload.clone()));
         }
 
-        if let Some((destination, status)) = self
-            .config
-            .redirects
-            .iter()
-            .find_map(|rule| rule.apply(path).map(|target| (target, rule.status)))
+        if let Some((rule, destination)) = reply.resolve_redirect(path)
             && redirect_target(&destination)
         {
-            return Ok(reply.redirect(
-                StatusCode::from_u16(status).expect("validated status"),
-                destination,
-            ));
+            let status = StatusCode::from_u16(rule.status).expect("validated status");
+            if rule.negotiate {
+                return Ok(reply.language_redirect(status, destination));
+            }
+            return Ok(reply.redirect(status, destination));
         }
 
         if path == "/"
             && let Some(redirect) = &self.config.language_redirect
         {
-            let preferences = request
-                .headers()
-                .get_all(header::ACCEPT_LANGUAGE)
-                .iter()
-                .filter_map(|value| value.to_str().ok());
-            let target = select_language_path(preferences, &redirect.languages, &redirect.default);
-            let mut response =
-                reply.redirect(StatusCode::FOUND, reply.with_query(target.to_owned()));
-            let headers = response.headers_mut();
-            extend_vary(headers, "Accept-Language");
-            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            return Ok(response);
+            let target = reply
+                .language(redirect)
+                .map_or(&redirect.default, |(_, path)| path);
+            return Ok(reply.language_redirect(StatusCode::FOUND, target.clone()));
         }
 
         if decoded != path {
@@ -390,10 +381,77 @@ impl<'a> Reply<'a> {
         }
     }
 
+    fn resolve_redirect(&self, path: &str) -> Option<(&Rule, String)> {
+        let config = &self.state.config;
+        let language = LazyCell::new(|| {
+            let redirect = config.language_redirect.as_ref()?;
+            let tag = self
+                .language(redirect)
+                .map(|(tag, _)| tag.as_str())
+                .or(config.default_language.as_deref())?;
+            Some((tag, &redirect.languages))
+        });
+        let resolve = |path: &str| {
+            config
+                .redirects
+                .iter()
+                .enumerate()
+                .find_map(|(index, rule)| {
+                    rule.apply(path, || *language).map(|target| (index, target))
+                })
+        };
+        let (index, destination) = resolve(path)?;
+        let rule = &config.redirects[index];
+        if rule.negotiate {
+            let mut target = Cow::Borrowed(destination.as_str());
+            let mut visited = vec![index];
+            while let Some(decoded) = decode_path(target.split(['?', '#']).next()?) {
+                let path = if config.strip_trailing_slash && decoded.len() > 1 {
+                    decoded.trim_end_matches('/')
+                } else {
+                    &decoded
+                };
+                let Some((matched, next)) = resolve(path) else {
+                    break;
+                };
+                if visited.contains(&matched) {
+                    return None;
+                }
+                visited.push(matched);
+                target = Cow::Owned(next);
+            }
+        }
+        Some((rule, destination))
+    }
+
+    fn language<'b>(&self, redirect: &'b LanguageRedirect) -> Option<(&'b String, &'b String)> {
+        let preferences = self
+            .request
+            .headers()
+            .get_all(header::ACCEPT_LANGUAGE)
+            .iter()
+            .filter_map(|value| value.to_str().ok());
+        select_language(preferences, &redirect.languages)
+    }
+
+    fn language_redirect(&self, status: StatusCode, destination: String) -> Response<ResponseBody> {
+        let mut response = self.redirect(status, self.with_query(destination));
+        let headers = response.headers_mut();
+        extend_vary(headers, "Accept-Language");
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+    }
+
     fn with_query(&self, mut destination: String) -> String {
         if let Some(query) = self.request.uri().query() {
-            destination.push('?');
-            destination.push_str(query);
+            let end = destination.find('#').unwrap_or(destination.len());
+            let separator = if destination[..end].contains('?') {
+                '&'
+            } else {
+                '?'
+            };
+            destination.insert(end, separator);
+            destination.insert_str(end + 1, query);
         }
 
         destination
@@ -460,7 +518,10 @@ impl<'a> Reply<'a> {
             {
                 variants[..=index].rotate_right(1);
             }
-            let rewrite = config.rewrites.iter().find_map(|rule| rule.apply(path));
+            let rewrite = config
+                .rewrites
+                .iter()
+                .find_map(|rule| rule.apply(path, || None));
 
             if config.clean_urls
                 && relative.ends_with(".html")
